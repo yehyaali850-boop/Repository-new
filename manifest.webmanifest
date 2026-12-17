@@ -1,0 +1,23 @@
+{
+  "name": "جدول الأعمال اليومي",
+  "short_name": "جدول الأعمال",
+  "description": "متابعة المهام اليومية والأسبوعية بالتقييم التلقائي — ﴿وأن ليس للإنسان إلا ما سعى﴾",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./index.html#today",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f7f3",
+  "theme_color": "#1f6b4f",
+  "categories": ["productivity", "lifestyle"],
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [
+    {"name": "مهام اليوم", "url": "./index.html#today"},
+    {"name": "تقرير الأسبوع", "url": "./index.html#week"}
+  ]
+}
