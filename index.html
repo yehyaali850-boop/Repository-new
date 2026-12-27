@@ -197,6 +197,7 @@ nav.tabs .fab span{width:52px;height:52px;border-radius:50%;background:var(--g);
   <div class="chips" style="margin-top:6px"><button type="button" data-p="all">كل يوم</button><button type="button" data-p="wk">السبت–الخميس</button><button type="button" data-p="none">مسح</button></div>
   <label class="sw"><input type="checkbox" id="tIsWird"> ورد مراجعة بالسور (تحديد سورة البداية والنهاية)</label>
   <div id="tWirdBox" class="wbox" hidden>
+    <p class="wprev" style="font-weight:500;color:var(--mut);font-size:13px">الورد المبدئي: يُقترح في أول يوم فقط، ثم يُحدَّد الورد لكل يوم على حدة من شاشة «اليوم».</p>
     <div class="wsel"><label class="f" for="tFrom">من سورة</label><select id="tFrom"></select></div>
     <div class="wsel"><label class="f" for="tTo">إلى سورة</label><select id="tTo"></select></div>
     <p class="wprev" id="tWirdPrev"></p>
@@ -208,16 +209,17 @@ nav.tabs .fab span{width:52px;height:52px;border-radius:50%;background:var(--g);
 
 <style>
 .wird{all:unset;cursor:pointer;display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center;margin:3px 0 2px;padding:3px 10px;border-radius:10px;background:var(--tile);color:var(--g);font-weight:700;font-size:14px;min-height:30px}
-.wird small{color:var(--mut);font-weight:500}.wird:focus-visible{outline:3px solid var(--amb)}
+.wird small{color:var(--mut);font-weight:500}.wird.unset{background:none;border:1.5px dashed var(--g2)}.wird:focus-visible{outline:3px solid var(--amb)}
 .wbox{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;background:var(--tile);border-radius:14px;padding:4px 12px 10px;margin-top:10px}
 .wbox[hidden]{display:none}.wprev{grid-column:1/-1;margin:0;font-weight:700;color:var(--g)}
 </style>
+<style>.wdays{display:flex;flex-wrap:wrap;gap:6px}.wdays span{font-size:13px;background:var(--tile);border-radius:8px;padding:2px 8px}.wdays span.ok{color:var(--g)}.wdays span.no{color:var(--red)}.wdays b{font-weight:700}</style>
 <div class="sheet" id="wirdSheet" role="dialog" aria-modal="true" aria-labelledby="wsTitle"><div class="pane">
-  <h3 id="wsTitle">ورد المراجعة اليومي</h3>
+  <h3 id="wsTitle">ورد المراجعة اليومي</h3><p class="hint" id="qDay" style="margin:-6px 0 8px;font-weight:700"></p>
   <div class="wbox"><div class="wsel"><label class="f" for="qFrom">من سورة</label><select id="qFrom"></select></div><div class="wsel"><label class="f" for="qTo">إلى سورة</label><select id="qTo"></select></div><p class="wprev" id="qPrev"></p></div>
   <div class="chips" style="margin-top:10px" id="qNext"></div>
-  <p class="hint">يُطبَّق على هذا اليوم وما بعده، ويبقى ورد الأيام السابقة محفوظًا كما سُجِّل.</p>
-  <div class="row"><button class="btn" id="qSave" type="button" style="flex:1">حفظ الورد</button><button class="btn ghost" type="button" data-close>إلغاء</button></div>
+  <p class="hint">يُحفظ لهذا اليوم وحده، ولا يتغيّر ورد أي يوم آخر.</p>
+  <div class="row"><button class="btn" id="qSave" type="button" style="flex:1">حفظ ورد اليوم</button><button class="btn ghost" id="qClear" type="button" style="color:var(--red)">مسح</button><button class="btn ghost" type="button" data-close>إلغاء</button></div>
 </div></div>
 
 <div class="sheet" id="focusSheet" role="dialog" aria-modal="true"><div class="pane timer">
@@ -297,6 +299,10 @@ const rng=w=>!w?'':w.a===w.b?sname(w.a):`من ${sname(w.a)} إلى ${sname(w.b)}
 const rcount=w=>w?Math.abs(w.b-w.a)+1:0;
 const scount=c=>c===1?'سورة واحدة':c===2?'سورتان':c<=10?n(c)+' سور':n(c)+' سورة';
 const WIRD_NAME='ورد المراجعة اليومي';
+const rngS=w=>!w?'':w.a===w.b?SURAS[w.a-1]:SURAS[w.a-1]+' – '+SURAS[w.b-1];
+const nextW=w=>{const len=Math.abs(w.b-w.a);let a=w.b+1;if(a>114)a=1;return{a,b:Math.min(114,a+len)}};
+function prevWird(id,k){let d=parse(k);for(let i=0;i<120;i++){d=add(d,-1);const w=(S.log[key(d)]?.r||{})[id];if(w)return{w,k:key(d)}}return null}
+function sugWird(t,k){const p=prevWird(t.id,k);return p?nextW(p.w):t.wird}
 const uid=()=>Math.random().toString(36).slice(2,9);
 
 const seedTasks=[
@@ -323,7 +329,7 @@ const dayOf=k=>S.log[k]||(S.log[k]={m:{},x:[],note:''});
 function items(k){
   const d=parse(k),i=dIdx(d),L=S.log[k]||{m:{},x:[]};
   const t=S.tasks.filter(t=>t.days.includes(i)).sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'))
-    .map(t=>({id:t.id,name:t.name,cat:t.cat,time:t.time,s:L.m[t.id],wird:t.wird?((L.r||{})[t.id]||t.wird):null}));
+    .map(t=>({id:t.id,name:t.name,cat:t.cat,time:t.time,s:L.m[t.id],isW:!!t.wird,wird:t.wird?((L.r||{})[t.id]||null):null,wsug:t.wird&&!(L.r||{})[t.id]?sugWird(t,k):null}));
   return t.concat((L.x||[]).map(x=>({id:x.id,name:x.name,cat:x.cat||'life',extra:1,carried:x.c,s:L.m[x.id]})));
 }
 function score(k){
@@ -335,7 +341,7 @@ function weekData(ws){
   const ks=DAYS.map((_,i)=>key(add(ws,i)));
   const per={};let done=0,total=0;
   const days=ks.map(k=>{const s=score(k);if(s.logged){done+=s.done;total+=s.total;
-    items(k).forEach(x=>{const r=per[x.name]||(per[x.name]={name:x.name,cat:x.cat,d:0,t:0,days:[]});if(x.wird)r.wird=x.wird;r.d+=x.s||0;r.t++;r.days.push(dIdx(parse(k)))})}return s});
+    items(k).forEach(x=>{const r=per[x.name]||(per[x.name]={name:x.name,cat:x.cat,d:0,t:0,days:[]});if(x.isW){r.isW=1;(r.wirds=r.wirds||[]).push({i:dIdx(parse(k)),w:x.wird,s:x.s})}r.d+=x.s||0;r.t++;r.days.push(dIdx(parse(k)))})}return s});
   return{ks,days,per:Object.values(per),done,total,p:total?done/total*100:0};
 }
 
@@ -356,7 +362,7 @@ function renderToday(){
   $('dayHijri').textContent=hijri(d);
   $('todayList').innerHTML=it.length?it.map(x=>`<li class="task${x.s===1?' done':''}" style="--c:${CATS[x.cat]?.[1]||'var(--g)'}">
     <button class="mark ${cls[x.s]||''}" data-id="${x.id}" aria-label="حالة ${esc(x.name)}">${mk[x.s]??''}</button>
-    <div><div class="nm">${esc(x.name)}</div>${x.wird?`<button class="wird" data-wird="${x.id}" aria-label="تغيير سور الورد">📖 ${rng(x.wird)} <small>· ${scount(rcount(x.wird))}</small> ✎</button>`:''}<div class="meta">${x.time?`<span>⏰ ${esc(x.time)}</span>`:''}<span>${CATS[x.cat]?.[0]||''}</span>${x.extra?`<span>${x.carried?'مُرحَّلة':'لهذا اليوم'}</span>`:''}</div></div>
+    <div><div class="nm">${esc(x.name)}</div>${x.wird?`<button class="wird" data-wird="${x.id}" aria-label="تغيير ورد هذا اليوم">📖 ${rng(x.wird)} <small>· ${scount(rcount(x.wird))}</small> ✎</button>`:x.isW?`<button class="wird unset" data-wird="${x.id}" aria-label="تحديد ورد هذا اليوم">＋ حدِّد ورد هذا اليوم <small>· مقترح: ${rngS(x.wsug)}</small></button>`:''}<div class="meta">${x.time?`<span>⏰ ${esc(x.time)}</span>`:''}<span>${CATS[x.cat]?.[0]||''}</span>${x.extra?`<span>${x.carried?'مُرحَّلة':'لهذا اليوم'}</span>`:''}</div></div>
     ${x.extra?`<button class="ib" data-rm="${x.id}" aria-label="حذف">✕</button>`:`<button class="ib" data-focus="${x.id}" aria-label="تركيز">⏱</button>`}</li>`).join(''):'<li class="empty">لا مهام مجدولة لهذا اليوم. أضف مهمة من الأسفل أو من قالب المهام.</li>';
   $('note').value=(S.log[sel]||{}).note||'';
 }
@@ -371,11 +377,11 @@ function renderWeek(){
   $('wDays').innerHTML=DAYS.map((d,i)=>{const s=W.days[i];let v=s.logged?s.p:null;if(v===null&&h&&!W.total)v=h.days[i];
     return `<div><small>${v===null?'—':pct(v)}</small><i class="${v===null?'na':''}" style="height:${v||0}%"></i><span>${d.replace('ال','')}</span></div>`}).join('');
   $('wTasks').innerHTML=W.per.length?W.per.sort((a,b)=>b.t-a.t).map(r=>{const p=r.d/r.t*100;
-    return `<div class="wt" style="border-inline-start:5px solid ${CATS[r.cat]?.[1]}"><header><b>${esc(r.name)}</b><span>${n(r.d)} من ${n(r.t)}</span></header>${r.wird?`<small style="color:var(--g);font-weight:700">📖 ${rng(r.wird)}</small>`:''}<div class="bar"><i style="width:${p}%"></i></div><small>${freq(tdays(r))}</small></div>`}).join(''):'<div class="empty">ستظهر هنا حصيلة كل مهمة (مثل «٥ من ٧») بمجرد التسجيل.</div>';
+    return `<div class="wt" style="border-inline-start:5px solid ${CATS[r.cat]?.[1]}"><header><b>${esc(r.name)}</b><span>${n(r.d)} من ${n(r.t)}</span></header>${r.isW?`<div class="wdays">${(r.wirds||[]).map(o=>`<span class="${o.s===1?'ok':o.s===0?'no':''}"><b>${DAYS[o.i]}</b> ${o.w?rngS(o.w):'—'}</span>`).join('')}</div>`:''}<div class="bar"><i style="width:${p}%"></i></div><small>${freq(tdays(r))}</small></div>`}).join(''):'<div class="empty">ستظهر هنا حصيلة كل مهمة (مثل «٥ من ٧») بمجرد التسجيل.</div>';
 }
 
 function renderTasks(){
-  $('tplList').innerHTML=S.tasks.map(t=>`<div class="tk" style="--c:${CATS[t.cat][1]}"><div><b>${esc(t.name)}</b>${t.wird?`<small style="display:block;color:var(--g);font-weight:700">📖 ${rng(t.wird)}</small>`:''}<small>${t.days.length?freq(t.days):'بلا أيام'}${t.time?' · ⏰ '+esc(t.time):''}${t.rem?' · 🔔':''}</small></div><button class="ib" data-edit="${t.id}" aria-label="تعديل">✎</button></div>`).join('');
+  $('tplList').innerHTML=S.tasks.map(t=>`<div class="tk" style="--c:${CATS[t.cat][1]}"><div><b>${esc(t.name)}</b>${t.wird?`<small style="display:block;color:var(--g);font-weight:700">📖 ورد بالسور يُحدَّد لكل يوم على حدة</small>`:''}<small>${t.days.length?freq(t.days):'بلا أيام'}${t.time?' · ⏰ '+esc(t.time):''}${t.rem?' · 🔔':''}</small></div><button class="ib" data-edit="${t.id}" aria-label="تعديل">✎</button></div>`).join('');
 }
 
 function allWeeks(){
@@ -425,7 +431,7 @@ $('todayList').onclick=e=>{
   const wb=e.target.closest('[data-wird]');if(wb){openWird(wb.dataset.wird);return}
   const m=e.target.closest('[data-id]'),r=e.target.closest('[data-rm]'),f=e.target.closest('[data-focus]');
   if(m){const L=dayOf(sel),id=m.dataset.id,c=L.m[id];const nx=c===undefined?1:c===1?0.5:c===0.5?0:undefined;
-    if(nx===undefined)delete L.m[id];else L.m[id]=nx;const tk=S.tasks.find(t=>t.id===id);if(tk&&tk.wird){L.r=L.r||{};if(!L.r[id])L.r[id]={...tk.wird}}save();renderToday();
+    if(nx===undefined)delete L.m[id];else L.m[id]=nx;const tk=S.tasks.find(t=>t.id===id);if(tk&&tk.wird&&nx!==undefined){L.r=L.r||{};if(!L.r[id])L.r[id]={...sugWird(tk,sel)}}save();renderToday();
     if(nx===1&&navigator.vibrate)try{navigator.vibrate(15)}catch(e){}
     const s=score(sel);if(nx===1&&s.done===s.total)toast('أحسنت! أتممت مهام اليوم كاملة 🌿');}
   if(r){const L=dayOf(sel),i=L.x.findIndex(x=>x.id===r.dataset.rm),old=L.x[i];L.x.splice(i,1);delete L.m[old.id];save();renderToday();toast('حُذفت المهمة','تراجع',()=>{L.x.splice(i,0,old);save();renderToday()})}
@@ -444,7 +450,7 @@ $('wPrev').onclick=()=>{wOff--;renderWeek()};$('wNext').onclick=()=>{wOff++;rend
 async function copy(t,msg){try{await navigator.clipboard.writeText(t);toast(msg)}catch(e){$('impSheet').classList.add('on');$('impTxt').value=t;toast('انسخ النص يدويًا من المربع')}}
 $('copyReport').onclick=()=>{
   const ws=add(wStart(TODAY),wOff*7),W=weekData(ws);
-  const t=`جدول الأعمال — من ${fmtY(ws)} إلى ${fmtY(add(ws,6))}\n`+DAYS.map((d,i)=>`${d}: ${W.days[i].logged?`${n(W.days[i].done)}/${n(W.days[i].total)} (${pct(W.days[i].p)}) ${grade(W.days[i].p)}`:'—'}`).join('\n')+(W.per.filter(r=>r.wird).map(r=>`\n${r.name}: ${rng(r.wird)} (${n(r.d)} من ${n(r.t)})`).join(''))+`\n\nالتقييم: ${n(W.done)}/${n(W.total)} — ${pct(W.p)} — ${grade(W.p)}\n﴿وأن ليس للإنسان إلا ما سعى﴾`;
+  const t=`جدول الأعمال — من ${fmtY(ws)} إلى ${fmtY(add(ws,6))}\n`+DAYS.map((d,i)=>`${d}: ${W.days[i].logged?`${n(W.days[i].done)}/${n(W.days[i].total)} (${pct(W.days[i].p)}) ${grade(W.days[i].p)}`:'—'}`).join('\n')+(W.per.filter(r=>r.isW).map(r=>`\n\n${r.name} (${n(r.d)} من ${n(r.t)}):`+(r.wirds||[]).map(o=>`\n• ${DAYS[o.i]}: ${o.w?rng(o.w):'لم يُحدَّد'} ${o.s===1?'✓':o.s===0.5?'½':o.s===0?'✗':''}`).join('')).join(''))+`\n\nالتقييم: ${n(W.done)}/${n(W.total)} — ${pct(W.p)} — ${grade(W.p)}\n﴿وأن ليس للإنسان إلا ما سعى﴾`;
   copy(t,'نُسخ التقرير — الصقه حيث شئت');
 };
 
@@ -461,14 +467,16 @@ $('tFrom').onchange=$('tTo').onchange=()=>wPrev('tFrom','tTo','tWirdPrev');
 $('qFrom').onchange=$('qTo').onchange=()=>wPrev('qFrom','qTo','qPrev');
 $('tIsWird').onchange=()=>{$('tWirdBox').hidden=!$('tIsWird').checked;if($('tIsWird').checked){if(!$('tName').value.trim())$('tName').value=WIRD_NAME;$('tCat').value='quran';wPrev('tFrom','tTo','tWirdPrev')}};
 let wirdId=null;
-function openWird(id){wirdId=id;const t=S.tasks.find(x=>x.id===id);if(!t)return;const w=((S.log[sel]||{}).r||{})[id]||t.wird;
-  $('qFrom').value=w.a;$('qTo').value=w.b;wPrev('qFrom','qTo','qPrev');
-  const len=Math.abs(w.b-w.a),na=Math.min(114,w.b+1),nb=Math.min(114,na+len);
-  $('qNext').innerHTML=w.b<114?`<button type="button" data-na="${na}" data-nb="${nb}">الورد التالي: ${rng({a:na,b:nb})}</button>`:'';
+function openWird(id){wirdId=id;const t=S.tasks.find(x=>x.id===id);if(!t)return;const cur=((S.log[sel]||{}).r||{})[id],w=cur||sugWird(t,sel),p=prevWird(id,sel);
+  $('qDay').textContent='ورد يوم '+DAYS[dIdx(parse(sel))]+' '+fmtD(parse(sel))+(cur?'':' — لم يُحدَّد بعد');
+  $('qFrom').value=w.a;$('qTo').value=w.b;wPrev('qFrom','qTo','qPrev');$('qClear').style.display=cur?'':'none';
+  const ch=[];if(p){const nw=nextW(p.w);ch.push([nw,'التالي لورد '+DAYS[dIdx(parse(p.k))]+': '+rngS(nw)],[p.w,'مثل ورد '+DAYS[dIdx(parse(p.k))]+': '+rngS(p.w)])}else if(t.wird)ch.push([t.wird,'الورد المبدئي: '+rngS(t.wird)]);
+  $('qNext').innerHTML=ch.map(([x,l])=>`<button type="button" data-na="${x.a}" data-nb="${x.b}">${l}</button>`).join('');
   $('wirdSheet').classList.add('on')}
+$('qClear').onclick=()=>{const L=dayOf(sel);if(L.r)delete L.r[wirdId];save();$('wirdSheet').classList.remove('on');render();toast('مُسح ورد هذا اليوم')};
 $('qNext').onclick=e=>{const b=e.target.closest('[data-na]');if(!b)return;$('qFrom').value=b.dataset.na;$('qTo').value=b.dataset.nb;wPrev('qFrom','qTo','qPrev')};
 $('qSave').onclick=()=>{const t=S.tasks.find(x=>x.id===wirdId);if(!t)return;const w={a:+$('qFrom').value,b:+$('qTo').value};
-  t.wird={...w};const L=dayOf(sel);L.r=L.r||{};L.r[t.id]={...w};save();$('wirdSheet').classList.remove('on');render();toast('حُفظ الورد: '+rng(w))};
+  const L=dayOf(sel);L.r=L.r||{};L.r[t.id]={...w};save();$('wirdSheet').classList.remove('on');render();toast('حُفظ ورد '+DAYS[dIdx(parse(sel))]+': '+rngS(w))};
 function openTask(id){editId=id;const t=S.tasks.find(x=>x.id===id)||{name:'',cat:'quran',days:ALL,time:'',rem:false};
   $('tIsWird').checked=!!t.wird;$('tWirdBox').hidden=!t.wird;$('tFrom').value=t.wird?.a||11;$('tTo').value=t.wird?.b||18;wPrev('tFrom','tTo','tWirdPrev');
   $('tsTitle').textContent=id?'تعديل المهمة':'مهمة جديدة';$('tName').value=t.name;$('tCat').value=t.cat;$('tTime').value=t.time||'';$('tRem').checked=!!t.rem;
@@ -548,12 +556,13 @@ function buildReport(ws){
   const pages=[p1];
   if(paper)pages.push(`<div class="rp">${side}<div class="in">${ban('مهام الأسبوع','أسبوع منقول من النموذج الورقي')}<p style="font-size:16px;color:#5b6f66">هذا الأسبوع مسجَّل من الدفتر الورقي بنتائجه الإجمالية فقط، لذا لا تتوفر تفاصيل كل مهمة.</p></div>`);
   else if(tasks.length){
-    const PER=22,fit=c=>c+Object.keys(cs).length+notes.length*1.6+(notes.length?2:0)<=23;for(let i=0;i<tasks.length;i+=PER){const ch=tasks.slice(i,i+PER),last=i+PER>=tasks.length;
+    const wt=r=>1+(r.wirds?.length||0)*0.55,chunks=[];{let cur=[],w=0;tasks.forEach(r=>{if(cur.length&&w+wt(r)>22){chunks.push(cur);cur=[];w=0}cur.push(r);w+=wt(r)});if(cur.length)chunks.push(cur)}
+    const fit=ch=>ch.reduce((a,r)=>a+wt(r),0)+Object.keys(cs).length+notes.length*1.6+(notes.length?2:0)<=23;let i=0;for(const ch of chunks){const last=ch===chunks[chunks.length-1];
       pages.push(`<div class="rp">${side}<div class="in">${ban('مهام الأسبوع',`من ${fmtD(ws)} إلى ${fmtD(add(ws,6))}`)}
       <table><thead><tr><th>#</th><th>المهمة</th><th>أيام التكرار</th><th>الإنجاز</th><th>النسبة</th></tr></thead><tbody>
-      ${ch.map((r,j)=>{const q=r.d/r.t*100;return `<tr style="--c:${CATS[r.cat]?.[1]||'#1f6b4f'}"><td class="num">${n(i+j+1)}</td><td><b>${esc(r.name)}</b>${r.wird?`<div style="font-size:12px;color:#1f6b4f;font-weight:700">${rng(r.wird)}</div>`:''}</td><td style="font-size:12.5px">${freq(tdays(r))}</td><td class="num">${n(r.d)} من ${n(r.t)}</td><td class="num"><span class="bar" style="background:linear-gradient(to left,${q<65?'#d08a12':'#2f8f6b'} ${q}%,#dfe7e3 ${q}%)"></span>${pct(q)}</td></tr>`}).join('')}</tbody></table>
-      ${last&&fit(ch.length)?extra:''}</div>`);
-      if(last&&!fit(ch.length)&&extra.trim())pages.push(`<div class="rp">${side}<div class="in">${ban('خلاصة الأسبوع','التصنيفات والملاحظات')}${extra}</div>`);}
+      ${ch.map((r,j)=>{const q=r.d/r.t*100;return `<tr style="--c:${CATS[r.cat]?.[1]||'#1f6b4f'}"><td class="num">${n(i+j+1)}</td><td><b>${esc(r.name)}</b>${r.isW?`<div style="font-size:11.5px;line-height:1.5;color:#1f6b4f;margin-top:2px">${(r.wirds||[]).map(o=>`<div><b>${DAYS[o.i]}:</b> ${o.w?rngS(o.w):'—'} <span style="color:${o.s===1?'#1f6b4f':o.s===0?'#c62828':'#d08a12'}">${o.s===1?'✓':o.s===0.5?'½':o.s===0?'✗':''}</span></div>`).join('')}</div>`:''}</td><td style="font-size:12.5px">${freq(tdays(r))}</td><td class="num">${n(r.d)} من ${n(r.t)}</td><td class="num"><span class="bar" style="background:linear-gradient(to left,${q<65?'#d08a12':'#2f8f6b'} ${q}%,#dfe7e3 ${q}%)"></span>${pct(q)}</td></tr>`}).join('')}</tbody></table>
+      ${last&&fit(ch)?extra:''}</div>`);i+=ch.length;
+      if(last&&!fit(ch)&&extra.trim())pages.push(`<div class="rp">${side}<div class="in">${ban('خلاصة الأسبوع','التصنيفات والملاحظات')}${extra}</div>`);}
   }
   return pages.map((pg,i)=>pg+foot(i+1,pages.length)+'</div>');
 }
